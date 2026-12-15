@@ -3,11 +3,11 @@ var router = express.Router();
 const formidable = require("formidable");
 const saveFile = require("../utils/saveFile");
 const {v4: uuidv4} = require('uuid')
-const {getTaskList, getAllData, deleteTask} = require("../utils/jsonDb");
+const {getTaskList} = require("../utils/jsonDb");
 const {zipPath, imagePath} = require("../config/path");
 const path = require("path");
 const packDir = require("../utils/pack");
-const rmdirPromise = require("../utils/delete");
+const cleanOldTasks = require("../utils/cleanOldTasks");
 const saveFileSingle = require("../utils/saveFileSingle");
 
 /* GET home page. */
@@ -79,58 +79,25 @@ router.get('/downloadAll', async function (req, res, next) {
   }
 })
 
-// 删除旧的任务
+// 删除旧的任务（手动触发，定时任务见 bin/www）
 router.get('/deleteOldTask', async function (req, res, next) {
-  // 获取任务列表
-  const taskList = await getAllData()
-  if (!taskList) {
-    return res.send({
-      code: -1,
-      data: '没有任务'
+  try {
+    const hours = req.query.hours ? Number(req.query.hours) : undefined
+    const result = await cleanOldTasks({ retentionHours: hours })
+    console.log('手动清理完成:', result)
+    res.send({
+      code: 0,
+      data: result.removed === 0 && result.orphanZip === 0
+        ? `没有过期任务（扫描 ${result.scanned} 条）`
+        : `已删除 ${result.removed} 个任务、${result.orphanZip} 个孤儿压缩包，释放 ${result.freedMB}MB`
     })
-  }
-  const keys = Object.keys(taskList)
-  // 删除一天前的数据
-  let count = 0
-  for (const key of keys) {
-    const item = taskList[key];
-    const createTime = item.dateTime
-    const diff = Date.now() - createTime
-    const day = diff / (24 * 60 * 60 * 1000)
-    if (day > 1) {
-      count++
-      // 删除旧的任务
-      const imageDir = path.join(__dirname, '../', `${imagePath}/${key})`)
-      const zipDir = path.join(__dirname, '../', `${zipPath}/${key}.zip)`)
-      try {
-        await rmdirPromise(imageDir)
-      } catch (e) {
-        console.log(e)
-      }
-      try {
-        await rmdirPromise(zipDir)
-      } catch (e) {
-        console.log(e)
-      }
-      try {
-        // 删除数据库中的数据
-        await deleteTask(key)
-      } catch (e) {
-        console.log(e)
-      }
-    }
-  }
-  if (count === 0) {
+  } catch (e) {
+    console.log(e)
     res.send({
       code: -1,
-      data: '没有过期的任务'
+      data: '清理失败'
     })
-    return
   }
-  res.send({
-    code: 0,
-    data: `成功删除${count}条记录`
-  })
 })
 
 // 单张图片压缩，压缩后下载

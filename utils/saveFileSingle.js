@@ -3,6 +3,7 @@ const fs = require('fs')
 const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
+const { getFormatOptions, normalizeFormat } = require('./formatOptions')
 /*
 * taskId: 任务id
 * files: 文件列表
@@ -29,67 +30,32 @@ const saveFileSingle = (taskId, file, option) => {
 }
 const compressImage = async (inputImagePath, targetImagePath, option, fileName, taskId, index, size) => {
   return new Promise(async (resolve, reject) => {
-    const quality = Number(option.quality[0]) || 75
-    // 获取扩展名
+    let format = normalizeFormat(option.format?.[0] || path.extname(targetImagePath))
+    if (!format) format = 'png'
 
-    let extendName = path.extname(targetImagePath).toLowerCase()
-    if (extendName) {
-      extendNameArr = extendName.split('.')
-      if (extendNameArr.length > 1) {
-        extendName = extendNameArr.at(-1)
-      }
-    }
-    let format = option.format[0] || extendName
-    let sharpObj
-    if (format === 'gif') {
-      sharpObj = sharp(inputImagePath, {animated: true})
-    } else {
-      sharpObj = sharp(inputImagePath)
-    }
+    let sharpObj = format === 'gif'
+      ? sharp(inputImagePath, { animated: true })
+      : sharp(inputImagePath)
 
     // 旋转
-    if (Number(option.rotate[0])) {
-      sharpObj = await sharpObj.rotate(Number(option.rotate[0]))
+    if (Number(option.rotate?.[0])) {
+      sharpObj = sharpObj.rotate(Number(option.rotate[0]))
     }
 
-    // 如果是bmp或者svg，则转换为png
-    if (format === 'bmp' || format === 'svg') {
-      format = 'png'
-    }
-    if (format) {
-      switch (format) {
-        case 'png':
-          sharpObj = await sharpObj.png({quality: quality, palette: true, compressionLevel: 9})
-          break;
-        case 'webp':
-          sharpObj = await sharpObj.webp({quality: quality})
-          break;
-        case 'avif':
-          sharpObj = await sharpObj.avif({quality: quality})
-          break;
-        case 'jpg':
-        case 'jpeg':
-          sharpObj = await sharpObj.jpeg({quality: quality, progressive: true, mozjpeg: true})
-          break;
-        case 'tiff':
-          sharpObj = await sharpObj.tiff({quality: quality})
-          break;
-        case 'gif':
-          sharpObj = await sharpObj.gif({colors: Number(option.colors[0]), colours: Number(option.colours[1])})
-          break;
-      }
-    }
     // 大小，如果有宽度并且没有高度
-    const width = option.width[0] ? Number(option.width[0]) : null
-    const height = option.height[0] ? Number(option.height[0]) : null
+    const width = option.width?.[0] ? Number(option.width[0]) : null
+    const height = option.height?.[0] ? Number(option.height[0]) : null
     if (width && !height) {
-      console.log('宽度')
-      sharpObj = await sharpObj.resize({width})
+      sharpObj = sharpObj.resize({width})
     } else if (height && !width) {
-      sharpObj = await sharpObj.resize({height})
+      sharpObj = sharpObj.resize({height})
     } else if (width && height) {
-      sharpObj = await sharpObj.resize({width, height})
+      sharpObj = sharpObj.resize({width, height})
     }
+
+    // 输出格式参数统一入口（见 utils/formatOptions.js）
+    sharpObj = sharpObj.toFormat(format, getFormatOptions(format, option))
+
     // 更改扩展名
     targetImagePath = targetImagePath.replace(/\.[^.]+$/, `.${format}`)
     sharpObj
@@ -98,6 +64,7 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
         if (err) {
           console.error('Error compressing image:', err);
           sharpObj = null
+          reject(err)
         } else {
           console.log('Image compressed successfully:', info);
           // 获取压缩后的文件大小

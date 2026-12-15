@@ -30,6 +30,53 @@ server.on('error', onError);
 server.on('listening', onListening);
 
 /**
+ * 每天定时清理历史压缩产物。
+ */
+scheduleCleanup();
+
+function scheduleCleanup() {
+  var cleanupConfig = require('../config/cleanup');
+  var cleanOldTasks = require('../utils/cleanOldTasks');
+
+  var hour = cleanupConfig.scheduleHour;
+  var minute = cleanupConfig.scheduleMinute;
+  var dayMs = 24 * 60 * 60 * 1000;
+
+  function delayToNextRun() {
+    var now = new Date();
+    var next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+    if (next.getTime() <= now.getTime()) {
+      next = new Date(next.getTime() + dayMs);
+    }
+    return next.getTime() - now.getTime();
+  }
+
+  function run() {
+    var startedAt = new Date().toLocaleString();
+    cleanOldTasks()
+      .then(function (result) {
+        console.log(`[${startedAt}] 定时清理完成: 扫描${result.scanned}条, 删除${result.removed}个任务, 孤儿压缩包${result.orphanZip}个, 失败${result.failed}个, 释放${result.freedMB}MB`);
+      })
+      .catch(function (err) {
+        console.error(`[${startedAt}] 定时清理异常:`, err && err.stack ? err.stack : err);
+      });
+  }
+
+  function tick() {
+    // 用递归 setTimeout 而不是 setInterval，避免每次执行耗时或系统休眠导致时间漂移
+    setTimeout(function () {
+      run();
+      tick();
+    }, delayToNextRun());
+
+    var next = new Date(Date.now() + delayToNextRun()).toLocaleString();
+    console.log(`定时清理已启动: 每天 ${hour}:${String(minute).padStart(2, '0')} 清理 ${require('../config/cleanup').retentionHours} 小时前的文件, 下次执行 ${next}`);
+  }
+
+  tick();
+}
+
+/**
  * Normalize a port into a number, string, or false.
  */
 

@@ -10,10 +10,8 @@ const args = {
   height: 0,
   // 默认值
   rotate: 0,
-  // 默认值
-  colors: 256,
-  // 默认值
-  colours: 256
+  // WEBP 模式：lossy 有损(默认，压缩系数生效) / lossless 无损(压缩系数无效)
+  webpMode: 'lossy'
 }
 // 文件列表
 let filesList = []
@@ -34,12 +32,8 @@ document.querySelector('#height').addEventListener('input', function (e) {
 document.querySelector('#rotate').addEventListener('input', function (e) {
   args.rotate = e.target.value
 })
-// document.querySelector('#colors').addEventListener('input', function (e) {
-//   args.colors = e.target.value
-// })
-document.querySelector('#colours').addEventListener('input', function (e) {
-  args.colours = e.target.value
-  args.colors = e.target.value
+document.querySelector('#webpMode').addEventListener('change', function (e) {
+  args.webpMode = e.target.value
 })
 
 // 拖动上传
@@ -90,8 +84,8 @@ function checkFiles(files) {
       alert('请上传图片')
       return false
     }
-    if (fileSize > 1024 * 1024 * 10) {
-      alert('图片大小不能超过10M')
+    if (fileSize > 1024 * 1024 * 20) {
+      alert('图片大小不能超过20M')
       return false
     }
   }
@@ -376,22 +370,12 @@ function downloadAll() {
 }
 downloadAll()
 
-// 限制所有输入框只能输入大于0的数字
+// 限制所有输入框只能输入大于等于0的数字
 document.querySelectorAll('input[type="number"][min="0"]').forEach(input => {
   input.addEventListener('input', function () {
     this.value = this.value.replace(/[^0-9]/g, '');
     if (this.value < 0) {
       this.value = 0;
-    }
-  });
-});
-
-// 限制有max=256的输入框，只能输入0-255的数字
-document.querySelectorAll('input[type="number"][max="256"]').forEach(input => {
-  input.addEventListener('input', function () {
-    this.value = this.value.replace(/[^0-9]/g, '');
-    if (this.value > 256) {
-      this.value = 256;
     }
   });
 });

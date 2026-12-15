@@ -41,7 +41,8 @@
   <tr><td>width</td><td>Number</td><td>否</td><td>空</td><td>目标宽度（像素）</td></tr>
   <tr><td>height</td><td>Number</td><td>否</td><td>空</td><td>目标高度（像素）</td></tr>
   <tr><td>rotate</td><td>Number</td><td>否</td><td>空</td><td>旋转角度（0-360）</td></tr>
-  <tr><td>colors</td><td>Number</td><td>否</td><td>256</td><td>颜色数量限制</td></tr>
+  <tr><td>colors</td><td>Number</td><td>否</td><td>-</td><td>已废弃：GIF/PNG 的调色板颜色数改由 quality 换算，传了也不会生效</td></tr>
+  <tr><td>webpMode</td><td>String</td><td>否</td><td>lossy</td><td>WebP 编码模式：lossy 有损（默认，受 quality 控制）/ lossless 无损（VP8L，像素级保真，quality 无效）</td></tr>
   <tr><td>responseType</td><td>String</td><td>否</td><td>blob</td><td>返回类型：json返回URL，其他值返回文件流</td></tr>
 </table>
 

@@ -65,9 +65,11 @@ const JSONDB = {
   deleteTask: async (taskId) => {
     await db.delete(`/${taskId}`);
     try {
-      await db.reload()
+      // 必须 save 才会写盘，reload 会把内存中的删除丢弃
+      await db.save()
     } catch (e) {
-      console.log('db.reload() error', e)
+      console.log('db.save() error', e)
+      throw e
     }
   },
 }

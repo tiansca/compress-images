@@ -3,6 +3,7 @@ const fs = require('fs')
 const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
+const { getFormatOptions, normalizeFormat } = require('./formatOptions')
 const pLimit = require('p-limit');
 const limit = pLimit(2); // 限制并发数
 
@@ -73,10 +74,7 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
   let sharpObj;
   try {
     // 参数解析及初始化
-    const quality = Number(option.quality[0]) || 75;
-    let format = option.format[0] || path.extname(targetImagePath).toLowerCase().replace('.', '');
-    // 处理格式特殊情况
-    if (format === 'bmp' || format === 'svg') format = 'png';
+    let format = normalizeFormat(option.format?.[0] || path.extname(targetImagePath).toLowerCase())
 
     // 初始化 sharp
     sharpObj = format === 'gif'
@@ -102,29 +100,8 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
       sharpObj = sharpObj.resize(sizeOption);
     }
 
-    // 设置输出格式及选项
-    let formatOptions = {}; // 根据格式设置对应选项
-    switch (format) {
-      case 'png':
-        formatOptions = {quality: quality, palette: true, compressionLevel: 9,  progressive: true}
-        break;
-      case 'webp':
-        formatOptions = {quality: quality,  progressive: true}
-        break;
-      case 'avif':
-        formatOptions = {quality: quality,  progressive: true}
-        break;
-      case 'jpg':
-      case 'jpeg':
-        formatOptions = {quality: quality, progressive: true, mozjpeg: true,  progressive: true}
-        break;
-      case 'tiff':
-        formatOptions = {quality: quality,  progressive: true}
-        break;
-      case 'gif':
-        formatOptions = {colors: Number(option.colors[0]), colours: Number(option.colours[1]),  progressive: true}
-        break;
-    }
+    // 设置输出格式及选项（统一入口，见 utils/formatOptions.js）
+    const formatOptions = getFormatOptions(format, option);
     sharpObj = sharpObj.toFormat(format, formatOptions);
 
     // 生成输出路径并处理元数据
