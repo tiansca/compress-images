@@ -13,7 +13,7 @@ COPY package*.json ./
 #设置registry为淘宝镜像
 RUN npm set registry https://registry.npmmirror.com
 
-# 安装应用的所有依赖
+# 安装应用的所有依赖（node-json-db 已在 package.json 中锁定精确版本）
 RUN npm install
 
 # 复制应用源代码到工作目录

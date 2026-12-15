@@ -1,7 +1,9 @@
 version: '3'
 services:
   backend:
-    image: compress-images:latest
+    # image: compress-images:latest
+    build:
+      context: .
     networks:
       - mynetwork
     volumes:
