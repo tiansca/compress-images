@@ -3,7 +3,10 @@ const fs = require('fs')
 const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
-const { getFormatOptions, normalizeFormat } = require('./formatOptions')
+const { getFormatOptions, normalizeFormat, supportsAnimation } = require('./formatOptions')
+const pLimit = require('p-limit')
+// 动图编码串行，避免多帧大图同时解码把内存打满
+const animatedLimit = pLimit(1)
 /*
 * taskId: 任务id
 * files: 文件列表
@@ -33,13 +36,20 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
     let format = normalizeFormat(option.format?.[0] || path.extname(targetImagePath))
     if (!format) format = 'png'
 
-    let sharpObj = format === 'gif'
+    // 动图只有在输出 GIF/WebP 时才按动画读取，输出 PNG/JPG 等仍取首帧
+    const sourceMeta = await sharp(inputImagePath).metadata().catch(() => ({}))
+    const keepAnimation = supportsAnimation(format) && (sourceMeta.pages || 1) > 1
+    let sharpObj = keepAnimation
       ? sharp(inputImagePath, { animated: true })
       : sharp(inputImagePath)
 
-    // 旋转
+    // 旋转（libvips 不支持多帧旋转，动图会跳过）
     if (Number(option.rotate?.[0])) {
-      sharpObj = sharpObj.rotate(Number(option.rotate[0]))
+      if (keepAnimation) {
+        console.warn(`动图不支持旋转，已跳过：${fileName}`)
+      } else {
+        sharpObj = sharpObj.rotate(Number(option.rotate[0]))
+      }
     }
 
     // 大小，如果有宽度并且没有高度
@@ -58,34 +68,33 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
 
     // 更改扩展名
     targetImagePath = targetImagePath.replace(/\.[^.]+$/, `.${format}`)
-    sharpObj
-      .withMetadata(false)
-      .toFile(targetImagePath, async (err, info) => {
-        if (err) {
-          console.error('Error compressing image:', err);
-          sharpObj = null
-          reject(err)
-        } else {
-          console.log('Image compressed successfully:', info);
-          // 获取压缩后的文件大小
-          try {
-            const fileSize = await fs.promises.stat(targetImagePath)
-            const saveInfo = {
-              name: fileName,
-              status: 'success',
-              size: size,
-              compressedSize: fileSize.size,
-              url: targetImagePath.split('public')[1] + '?' + Date.now() // 防止缓存
-            }
-            await JSONDB.setTaskStatus(taskId, [saveInfo], index)
-            resolve(saveInfo)
-          } catch (e) {
-            console.error(e)
-            reject(e)
-          }
-          sharpObj = null
-        }
-      });
+    const write = () => new Promise((res, rej) => {
+      sharpObj.withMetadata(false).toFile(targetImagePath, (err, info) => {
+        if (err) rej(err)
+        else res(info)
+      })
+    })
+    try {
+      // 动图串行编码，避免多个大动图同时解码
+      const info = await (keepAnimation ? animatedLimit(write) : write())
+      console.log('Image compressed successfully:', info);
+      // 获取压缩后的文件大小
+      const fileSize = await fs.promises.stat(targetImagePath)
+      const saveInfo = {
+        name: fileName,
+        status: 'success',
+        size: size,
+        compressedSize: fileSize.size,
+        url: targetImagePath.split('public')[1] + '?' + Date.now() // 防止缓存
+      }
+      await JSONDB.setTaskStatus(taskId, [saveInfo], index)
+      sharpObj = null
+      resolve(saveInfo)
+    } catch (e) {
+      console.error('Error compressing image:', e);
+      sharpObj = null
+      reject(e)
+    }
   })
 }
 module.exports = saveFileSingle

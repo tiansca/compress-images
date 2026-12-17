@@ -3,9 +3,11 @@ const fs = require('fs')
 const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
-const { getFormatOptions, normalizeFormat } = require('./formatOptions')
+const { getFormatOptions, normalizeFormat, supportsAnimation } = require('./formatOptions')
 const pLimit = require('p-limit');
 const limit = pLimit(2); // 限制并发数
+// 动图编码单独串行：多帧大图解码后占用成百 MB 内存，并发两个容易把内存打满导致任务卡住
+const animatedLimit = pLimit(1);
 
 // sharp.cache(false); // 禁用缓存，以避免内存占用过高
 sharp.simd(false); // 禁用SIMD
@@ -76,14 +78,20 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
     // 参数解析及初始化
     let format = normalizeFormat(option.format?.[0] || path.extname(targetImagePath).toLowerCase())
 
-    // 初始化 sharp
-    sharpObj = format === 'gif'
+    // 动图只有在输出 GIF/WebP 时才按动画读取，输出 PNG/JPG 等仍取首帧
+    const sourceMeta = await sharp(inputImagePath).metadata().catch(() => ({}))
+    const keepAnimation = supportsAnimation(format) && (sourceMeta.pages || 1) > 1
+    sharpObj = keepAnimation
       ? sharp(inputImagePath, { animated: true, sequentialRead: true })
       : sharp(inputImagePath, { sequentialRead: true});
 
-    // 处理旋转
+    // 处理旋转（libvips 不支持多帧旋转，动图会跳过）
     if (option.rotate?.[0]) {
-      sharpObj = sharpObj.rotate(Number(option.rotate[0]));
+      if (keepAnimation) {
+        console.warn(`动图不支持旋转，已跳过：${fileName}`)
+      } else {
+        sharpObj = sharpObj.rotate(Number(option.rotate[0]));
+      }
     }
 
     // 处理尺寸调整
@@ -106,7 +114,9 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
 
     // 生成输出路径并处理元数据
     targetImagePath = targetImagePath.replace(/\.[^.]+$/, `.${format}`);
-    await sharpObj.withMetadata(false).toFile(targetImagePath);
+    const writeFile = () => sharpObj.withMetadata(false).toFile(targetImagePath);
+    // 动图串行编码，避免多个大动图同时解码
+    await (keepAnimation ? animatedLimit(writeFile) : writeFile());
 
     // 更新任务状态
     const fileSize = (await fs.promises.stat(targetImagePath)).size;

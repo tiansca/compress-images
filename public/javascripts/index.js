@@ -166,6 +166,22 @@ function uploadFile(formData) {
 
   xhr.onload = () => {
     console.log('上传完成');
+    // 服务端整体失败时直接提示，避免界面一直停在“压缩中”
+    try {
+      const res = JSON.parse(xhr.responseText || '{}')
+      if (res.code === -1) {
+        const fileName = formData.get('file').name
+        const dom = document.querySelector(`#file-list .file-item[data-name="${fileName}"]`)
+        if (dom) {
+          const statusDom = dom.querySelector('.file-status-text')
+          statusDom.innerText = '失败'
+          statusDom.style.color = '#e54d42'
+          statusDom.title = res.data || '处理失败'
+        }
+      }
+    } catch (e) {
+      console.log(e)
+    }
   };
   xhr.send(formData);
 }
@@ -256,7 +272,8 @@ async function getTaskList() {
           // 转为小写
           format = format.toLowerCase()
         }
-        if (item.status === 'waiting' || item.url.indexOf(format) === -1) {
+        // success 与 error 都算有结果，避免有文件失败时轮询永不停止
+        if (item.status !== 'success' && item.status !== 'error') {
           allFinish = false
         }
       }
@@ -290,7 +307,19 @@ function updateListItem(dom, itemData) {
     format = format.toLowerCase()
   }
   // dom.querySelector('.file-status-text').innerText = itemData.status === 'waiting' ? '压缩中' : '压缩成功'
-  if (uploadingFiles.indexOf(itemData.name) > -1 || itemData.url.indexOf(format) === -1) {
+  if (uploadingFiles.indexOf(itemData.name) > -1) {
+    return
+  }
+  if (itemData.status === 'success' && (!itemData.url || itemData.url.indexOf(format) === -1)) {
+    return
+  }
+  if (itemData.status === 'error') {
+    const statusDom = dom.querySelector('.file-status-text')
+    statusDom.innerText = '失败'
+    statusDom.style.color = '#e54d42'
+    statusDom.title = itemData.error || '压缩失败'
+    dom.querySelector('.compressed-size').innerText = '-'
+    dom.querySelector('.ratio').innerText = '-'
     return
   }
   if (itemData.status === 'success') {

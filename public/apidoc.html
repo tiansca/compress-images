@@ -37,10 +37,10 @@
   <tr><th>参数名</th><th>类型</th><th>必填</th><th>默认值</th><th>描述</th></tr>
   <tr><td>file</td><td>File</td><td>是</td><td>-</td><td>要压缩的文件（通过表单上传）</td></tr>
   <tr><td>quality</td><td>Number</td><td>否</td><td>75</td><td>压缩质量（0-100）</td></tr>
-  <tr><td>format</td><td>String</td><td>否</td><td>空</td><td>目标格式（如：png/jpeg）</td></tr>
+  <tr><td>format</td><td>String</td><td>否</td><td>空</td><td>目标格式（如：png/jpeg/webp/gif）；动图（GIF/WebP）输出为 GIF 或 WebP 时保留动画，输出 PNG/JPG 等只保留首帧</td></tr>
   <tr><td>width</td><td>Number</td><td>否</td><td>空</td><td>目标宽度（像素）</td></tr>
   <tr><td>height</td><td>Number</td><td>否</td><td>空</td><td>目标高度（像素）</td></tr>
-  <tr><td>rotate</td><td>Number</td><td>否</td><td>空</td><td>旋转角度（0-360）</td></tr>
+  <tr><td>rotate</td><td>Number</td><td>否</td><td>空</td><td>旋转角度（0-360）；动图（多帧）不支持旋转，该参数会被忽略</td></tr>
   <tr><td>colors</td><td>Number</td><td>否</td><td>-</td><td>已废弃：GIF/PNG 的调色板颜色数改由 quality 换算，传了也不会生效</td></tr>
   <tr><td>webpMode</td><td>String</td><td>否</td><td>lossy</td><td>WebP 编码模式：lossy 有损（默认，受 quality 控制）/ lossless 无损（VP8L，像素级保真，quality 无效）</td></tr>
   <tr><td>responseType</td><td>String</td><td>否</td><td>blob</td><td>返回类型：json返回URL，其他值返回文件流</td></tr>

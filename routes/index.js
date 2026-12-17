@@ -31,11 +31,19 @@ router.post('/upload', async function (req, res, next) {
       if (filesList && filesList.length) {
         // 遍历文件，复制到public/images目录下
         const id = filed.taskId[0];
-        const result = await saveFile(id, filesList, filed)
-        res.send({
-          code: 0,
-          data: result
-        })
+        try {
+          const result = await saveFile(id, filesList, filed)
+          res.send({
+            code: 0,
+            data: result
+          })
+        } catch (e) {
+          console.log('上传处理失败:', e)
+          res.send({
+            code: -1,
+            data: (e && e.message) || '处理失败'
+          })
+        }
         filesList = null
         form = null
       } else {
@@ -122,19 +130,27 @@ router.post('/compress', async function (req, res, next) {
           return
         }
         const id = uuidv4();
-        const result = await saveFileSingle(id, filesList[0], filed)
-        if (filed.responseType === 'json') {
+        try {
+          const result = await saveFileSingle(id, filesList[0], filed)
+          if (filed.responseType === 'json') {
+            res.send({
+              code: 0,
+              data: result
+            })
+          } else {
+            let url = result.url
+            url = url.split('?')[0]
+            // 从url中解析文件名称
+            const fileName = url.split('\\').pop().split('/').pop()
+            res.set('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
+            res.sendFile(path.join(__dirname, '../public', url))
+          }
+        } catch (e) {
+          console.log('单张压缩失败:', e)
           res.send({
-            code: 0,
-            data: result
+            code: -1,
+            data: (e && e.message) || '处理失败'
           })
-        } else {
-          let url = result.url
-          url = url.split('?')[0]
-          // 从url中解析文件名称
-          const fileName = url.split('\\').pop().split('/').pop()
-          res.set('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`)
-          res.sendFile(path.join(__dirname, '../public', url))
         }
       } else {
         res.send({

@@ -104,4 +104,13 @@ function getFormatOptions(format, option = {}) {
   }
 }
 
-module.exports = { getFormatOptions, getWebpOptions, normalizeFormat };
+/**
+ * 该输出格式是否支持动画（只有 GIF 与 WebP 支持，其余格式只保留首帧）
+ * @param {string} format
+ * @returns {boolean}
+ */
+function supportsAnimation(format) {
+  return format === 'gif' || format === 'webp';
+}
+
+module.exports = { getFormatOptions, getWebpOptions, normalizeFormat, supportsAnimation };
