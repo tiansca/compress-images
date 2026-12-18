@@ -4,7 +4,7 @@ const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
 const { getFormatOptions, normalizeFormat, supportsAnimation } = require('./formatOptions')
-const { maxAnimatedPixels } = require('../config/limits')
+const { maxAnimatedPixels, maxFramePixels } = require('../config/limits')
 const pLimit = require('p-limit');
 const limit = pLimit(2); // 限制并发数
 // 动图编码单独串行：多帧大图解码后占用成百 MB 内存，并发两个容易把内存打满导致任务卡住
@@ -91,6 +91,9 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
       const frameWidth = sourceMeta.width || 0
       const frameHeight = sourceMeta.pageHeight || Math.round((sourceMeta.height || 0) / frameCount)
       const totalPixels = frameWidth * frameHeight * frameCount
+      if (frameWidth * frameHeight > maxFramePixels) {
+        throw new Error(`动图单帧过大：${frameWidth}×${frameHeight}，超过单帧上限 ${(maxFramePixels / 1e6).toFixed(0)} 百万像素`)
+      }
       if (totalPixels > maxAnimatedPixels) {
         throw new Error(`动图过大：${frameCount} 帧 × ${frameWidth}×${frameHeight}，合计约 ${(totalPixels / 1e6).toFixed(0)} 百万像素，超过单文件上限 ${(maxAnimatedPixels / 1e6).toFixed(0)} 百万像素`)
       }
