@@ -4,6 +4,7 @@ const path = require('path')
 const JSONDB = require('./jsonDb')
 const sharp = require('sharp')
 const { getFormatOptions, normalizeFormat, supportsAnimation } = require('./formatOptions')
+const { maxAnimatedPixels } = require('../config/limits')
 const pLimit = require('p-limit');
 const limit = pLimit(2); // 限制并发数
 // 动图编码单独串行：多帧大图解码后占用成百 MB 内存，并发两个容易把内存打满导致任务卡住
@@ -79,10 +80,24 @@ const compressImage = async (inputImagePath, targetImagePath, option, fileName, 
     let format = normalizeFormat(option.format?.[0] || path.extname(targetImagePath).toLowerCase())
 
     // 动图只有在输出 GIF/WebP 时才按动画读取，输出 PNG/JPG 等仍取首帧
-    const sourceMeta = await sharp(inputImagePath).metadata().catch(() => ({}))
-    const keepAnimation = supportsAnimation(format) && (sourceMeta.pages || 1) > 1
+    // 必须带 animated 读元数据，否则部分 GIF 的 pageHeight 拿不到、帧高会算错
+    const sourceMeta = await sharp(inputImagePath, { animated: true, limitInputPixels: false })
+      .metadata()
+      .catch(() => ({}))
+    const frameCount = sourceMeta.pages || 1
+    const keepAnimation = supportsAnimation(format) && frameCount > 1
+    if (keepAnimation) {
+      // sharp 默认限制 2.68 亿像素，多帧动图很容易超，这里自行按总像素把关
+      const frameWidth = sourceMeta.width || 0
+      const frameHeight = sourceMeta.pageHeight || Math.round((sourceMeta.height || 0) / frameCount)
+      const totalPixels = frameWidth * frameHeight * frameCount
+      if (totalPixels > maxAnimatedPixels) {
+        throw new Error(`动图过大：${frameCount} 帧 × ${frameWidth}×${frameHeight}，合计约 ${(totalPixels / 1e6).toFixed(0)} 百万像素，超过单文件上限 ${(maxAnimatedPixels / 1e6).toFixed(0)} 百万像素`)
+      }
+      console.log(`动图处理：${fileName}，${frameCount} 帧 × ${frameWidth}×${frameHeight}，合计约 ${(totalPixels / 1e6).toFixed(0)} 百万像素`)
+    }
     sharpObj = keepAnimation
-      ? sharp(inputImagePath, { animated: true, sequentialRead: true })
+      ? sharp(inputImagePath, { animated: true, limitInputPixels: false, sequentialRead: true })
       : sharp(inputImagePath, { sequentialRead: true});
 
     // 处理旋转（libvips 不支持多帧旋转，动图会跳过）

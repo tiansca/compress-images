@@ -15,7 +15,7 @@ services:
       resources:
         limits:
           cpus: '2'
-          memory: 2048m
+          memory: 3074m
 networks:
   mynetwork:
     driver: bridge
